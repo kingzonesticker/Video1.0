@@ -369,7 +369,7 @@ def storm_title(t):
     jx = random.Random(int(t * 60)).uniform(-shake, shake)
     jy = random.Random(int(t * 60) + 1).uniform(-shake, shake)
     cx = (W - tw_) / 2 - bb[0] + jx
-    cy = H * 0.36 - th_ / 2 - bb[1] + jy - 260 * leave
+    cy = H * 0.36 - th_ / 2 - bb[1] + jy - 40 * leave
     a = int(255 * alpha)
     # glow
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -382,7 +382,7 @@ def storm_title(t):
     d.text((cx + split, cy), txt, font=f, fill=(40, 200, 255, int(a * 0.7)))
     d.text((cx, cy), txt, font=f, fill=(255, 255, 255, a), stroke_width=2, stroke_fill=(20, 30, 70, a))
     # subtitle
-    sub_p = ease_out_cubic(prog(t, 0.85, 0.4)) * (1 - leave)
+    sub_p = ease_out_cubic(prog(t, 0.85, 0.4)) * (1 - ease_in_out(prog(t, 1.9, 0.35)))
     if sub_p > 0:
         sf = F_SEMI(30)
         s = "B R E A K I N G   M O M E N T"
@@ -559,6 +559,36 @@ def build_music(path):
         wv.writeframes(pcm.tobytes())
 
 
+
+# ---------------------------------------------------------------- cover
+def make_cover(video, path, at=6.0):
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-ss", str(at), "-i", video, "-frames:v", "1",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    img = Image.frombytes("RGB", (W, H), raw).convert("RGBA")
+    # darken top for the title
+    grad = np.zeros((H, W, 4), np.uint8)
+    a = np.clip(1 - np.arange(H) / (H * 0.45), 0, 1) ** 1.5 * 190
+    grad[..., 3] = a[:, None].astype(np.uint8)
+    img.alpha_composite(Image.fromarray(grad, "RGBA"))
+    d = ImageDraw.Draw(img)
+    f = F_BLACK(170)
+    tw_, th_, bb = text_w(d, "STORM", f)
+    x, y = (W - tw_) / 2 - bb[0], 150 - bb[1]
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).text((x, y), "STORM", font=f, fill=(90, 150, 255, 230))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(26)))
+    d.text((x - 6, y), "STORM", font=f, fill=(255, 40, 90, 170))
+    d.text((x + 6, y), "STORM", font=f, fill=(40, 200, 255, 170))
+    d.text((x, y), "STORM", font=f, fill=(255, 255, 255, 255), stroke_width=3, stroke_fill=(20, 30, 70, 255))
+    sf = F_SEMI(32)
+    s = "M O M E N   P E N U H   C I N T A"
+    sw = text_w(d, s, sf)[0]
+    sy = y + bb[3] + 30
+    d.rectangle([(W - sw) / 2 - 22, sy - 6, (W + sw) / 2 + 22, sy + 44], fill=(255, 196, 0, 240))
+    d.text(((W - sw) / 2, sy), s, font=sf, fill=(20, 20, 30, 255))
+    img.convert("RGB").save(path, quality=92)
+
 # ---------------------------------------------------------------- main
 def main():
     with tempfile.TemporaryDirectory() as td:
@@ -572,7 +602,7 @@ def main():
         # original audio kept clear; soft music sits underneath (ducked), gentle reverb
         fc = (
             "[1:a]aresample=44100,asplit=2[orig][sc];"
-            "[2:a]aecho=0.8:0.7:60|140:0.25|0.15,volume=0.32[mus];"
+            "[2:a]aecho=0.8:0.7:60|140:0.25|0.15,volume=0.55[mus];"
             "[mus][sc]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[duck];"
             "[duck][orig]amix=inputs=2:duration=first:normalize=0,"
             f"afade=t=in:d=0.4,afade=t=out:st={DUR - 0.8:.2f}:d=0.8,"
@@ -583,7 +613,9 @@ def main():
             "-filter_complex", fc, "-map", "0:v", "-map", "[a]",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
             "-movflags", "+faststart", DST])
-    print("Done ->", DST)
+    cover = os.path.splitext(DST)[0] + "_cover.jpg"
+    make_cover(DST, cover)
+    print("Done ->", DST, "+", cover)
 
 
 if __name__ == "__main__":
