@@ -4,7 +4,7 @@ D,OUT=sys.argv[1:3];FPS=24;X=8;L=dict(A=60,B=80,C=60,D=64)
 f=[];st=0
 for s,n in L.items(): f.append((s,n,st));st+=n-X
 N=st+X;assert N==240
-yy,xx=np.mgrid[0:1920,0:1080].astype(np.float32);vg=1-.055*np.clip(((xx/1080-.5)**2+(yy/1920-.5)**2)*2,0,1)[...,None]
+yy,xx=np.mgrid[0:1920,0:1080].astype(np.float32);vg=1-.04*np.clip(((xx/1080-.5)**2+(yy/1920-.5)**2)*2,0,1)[...,None]
 rng=np.random.default_rng(1)
 def get(s,i):
     a=cv2.imread(f'{D}/{s}_{i:03d}.png').astype(np.float32)/255;b=cv2.GaussianBlur(a,(0,0),1.1);return a+(a-b)*.35
@@ -31,6 +31,7 @@ for k in range(N):
             im=get(s,k-b)
             if a is None: a=im
             else: w=(k-b+1)/(X+1);w=w*w*(3-2*w);a=a*(1-w)+im*w
-    a=a*vg+rng.normal(0,.0035,(1920,1080,1))  # fine dither prevents banding in the white backdrop
+    a=a*vg;a=a+.075*np.clip(a,0,1)**5  # lift the studio white
+    a=a+rng.normal(0,.0035,(1920,1080,1))  # fine dither prevents banding in the white backdrop
     p.stdin.write((np.clip(a,0,1)*255+.5).astype(np.uint8).tobytes())
 p.stdin.close();p.wait();os.remove(wv)
